@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>IT Duel - Neca vs Pedja IT</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html,body { height: 100%; }
+    body {
+      font-family: 'Press Start 2P', 'Courier New', Courier, monospace;
+      background-color: #02060a;
+      background-image: linear-gradient(180deg, rgba(7,17,26,0.55), rgba(2,6,10,0.6)), url('images/pozadina.jpeg');
+      background-size: cover; background-position: center; background-repeat: no-repeat;
+      color: #e6f0ff; display:flex; align-items:center; justify-content:center; padding:24px;
+    }
+    .stage { width:100%; max-width:920px; padding:28px; background: rgba(0,0,0,0.12); border-radius:8px; text-align:center; }
+    h1 { font-size:18px; margin-bottom:12px; }
+    .arena { display:flex; gap:20px; align-items:center; justify-content:space-between; }
+    .fighter { display:flex; flex-direction:column; align-items:center; gap:8px; flex:1 1 40%; }
+    .sprite { width:180px; height:180px; image-rendering:pixelated; }
+    .label { background: rgba(20,30,40,0.6); padding:6px 10px; border-radius:4px; font-size:14px; }
+    .choice { margin-top:6px; font-weight:700; font-size:16px; }
+    .controls { margin-top:18px; display:flex; justify-content:center; gap:10px; }
+    button { padding:10px 18px; border-radius:6px; cursor:pointer; border:3px solid #222; font-family:inherit; }
+    .play { background: linear-gradient(180deg,#66ff99,#12b84c); box-shadow:0 6px 0 #0a7a3a; }
+    .back { background: linear-gradient(180deg,#ffffff,#cccccc); box-shadow:0 6px 0 #888; }
+    @media (max-width:720px){ .arena{flex-direction:column;} .sprite{width:140px;height:140px;} }
+
+    /* Pre-play animation styles */
+    .preplayOverlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 220ms ease;
+      font-size: 24px;
+      color: #fff;
+      text-shadow: 0 2px 0 rgba(0,0,0,0.7);
+      z-index: 6;
+    }
+    .stage.preplay .preplayOverlay { opacity: 1; }
+
+    .preplayPulse { 
+      position: absolute; inset: 0; z-index:5; pointer-events:none;
+      background: radial-gradient(circle at 50% 30%, rgba(102,178,255,0.18), transparent 30%);
+      opacity: 0; transition: opacity 200ms ease; 
+    }
+    .stage.preplay .preplayPulse { opacity: 1; filter: blur(6px); }
+
+    @keyframes spritePop {
+      0% { transform: translateY(0) scale(1); }
+      50% { transform: translateY(-14px) scale(1.06); }
+      100% { transform: translateY(0) scale(1); }
+    }
+    .sprite.poppop { animation: spritePop 420ms cubic-bezier(.2,.8,.2,1); }
+  </style>
+</head>
+  <body>
+  <main class="stage" id="itStage">
+    <div class="preplayPulse" id="preplayPulse" aria-hidden="true"></div>
+    <div class="preplayOverlay" id="preplayOverlay" aria-hidden="true"></div>
+    <h1>IT Duel: Neca vs Pedja IT</h1>
+    <section class="arena">
+      <article class="fighter left">
+        <div class="label">Neca</div>
+        <!-- Try to load `images/neca.png`, fallback to existing image on error -->
+        <img src="images/neca_attack.png" alt="Neca sprite" class="sprite" id="necaSprite" onerror="this.onerror=null;this.src='images/maka_attack.png'">
+        <div class="choice" id="necaChoice"></div>
+      </article>
+
+      <div style="width:180px; display:flex; flex-direction:column; align-items:center; gap:8px;">
+        <div id="itResult" style="font-size:16px; padding:8px 12px; border-radius:6px; background:linear-gradient(180deg,#00000033,#ffffff08); min-width:140px;">Pritisni Odluci</div>
+      </div>
+
+      <article class="fighter right">
+        <div class="label">Pedja IT</div>
+        <img src="images/pedja.png" alt="Pedja IT sprite" class="sprite" id="pedjaSprite" onerror="this.onerror=null;this.src='images/STANDING_STAJKOVAC.png'">
+        <div class="choice" id="pedjaChoice"></div>
+      </article>
+    </section>
+
+    <div class="controls">
+      <button class="play" id="itPlay">Odluci</button>
+      <button class="back" id="backBtn">Nazad</button>
+    </div>
+  </main>
+
+  <script>
+    // IT Duel script (Neca vs Pedja IT)
+
+    // DOM refs
+    const itPlay = document.getElementById('itPlay');
+    const backBtn = document.getElementById('backBtn');
+    const necaChoiceEl = document.getElementById('necaChoice');
+    const pedjaChoiceEl = document.getElementById('pedjaChoice');
+    const itResultEl = document.getElementById('itResult');
+    const necaSprite = document.getElementById('necaSprite');
+    const pedjaSprite = document.getElementById('pedjaSprite');
+
+    const OPTIONS = ['kamen','papir','makaze'];
+    const EMOJI = { kamen: '🪨', papir: '📄', makaze: '✂️' };
+
+    // Winner logic same as main page
+    function determineWinner(p,o){
+      if(p===o) return 'draw';
+      if((p==='kamen'&&o==='makaze')||(p==='papir'&&o==='kamen')||(p==='makaze'&&o==='papir')) return 'neca';
+      return 'pedja';
+    }
+
+    function formatChoice(option){ return `${EMOJI[option]||''} ${option.toUpperCase()}`; }
+
+    // Play one round for IT duel
+    function playItRound(){
+      // animate sprites by toggling a simple CSS transform
+      necaSprite.style.transform = 'translateY(-6px)';
+      pedjaSprite.style.transform = 'translateY(-6px)';
+      setTimeout(()=>{ necaSprite.style.transform=''; pedjaSprite.style.transform=''; }, 380);
+
+      const nPick = OPTIONS[Math.floor(Math.random()*OPTIONS.length)];
+      const pPick = OPTIONS[Math.floor(Math.random()*OPTIONS.length)];
+
+      setTimeout(()=>{
+        necaChoiceEl.textContent = formatChoice(nPick);
+        pedjaChoiceEl.textContent = formatChoice(pPick);
+        const winner = determineWinner(nPick,pPick);
+        if(winner==='draw'){
+          itResultEl.textContent = 'Ne zna se';
+          itResultEl.style.background = 'linear-gradient(180deg,#444,#222)';
+        } else if(winner==='neca'){
+          itResultEl.textContent = 'Neca bolji';
+          itResultEl.style.background = 'linear-gradient(180deg,#2db84c,#1f6f36)';
+        } else {
+          itResultEl.textContent = 'Pedja IT bolji';
+          itResultEl.style.background = 'linear-gradient(180deg,#e24b4b,#9f2b2b)';
+        }
+      }, 420);
+    }
+
+    // Back button returns to main page
+    backBtn.addEventListener('click', () => { window.location.href = 'index.html'; });
+
+    // Start the pre-play animation then run the round
+    function startItBattle() {
+      const stage = document.getElementById('itStage');
+      const overlay = document.getElementById('preplayOverlay');
+      const pulse = document.getElementById('preplayPulse');
+
+      // Activate visual preplay state
+      stage.classList.add('preplay');
+      overlay.setAttribute('aria-hidden','false');
+      pulse.setAttribute('aria-hidden','false');
+
+      // ensure overlay text stays hidden during preplay (user requested)
+      overlay.textContent = '';
+
+      // Tiny sequence: show overlay text, pop sprites, then play
+      necaSprite.classList.add('poppop');
+      pedjaSprite.classList.add('poppop');
+
+      // Remove pop class shortly after to allow re-trigger
+      setTimeout(()=>{
+        necaSprite.classList.remove('poppop');
+        pedjaSprite.classList.remove('poppop');
+      }, 460);
+
+      // After short delay, clear overlay and start round reveal
+      setTimeout(()=>{
+        // hide overlay and end preplay state
+        stage.classList.remove('preplay');
+        overlay.setAttribute('aria-hidden','true');
+        pulse.setAttribute('aria-hidden','true');
+        playItRound();
+      }, 700);
+    }
+
+    itPlay.addEventListener('click', startItBattle);
+
+    // Accessibility: Enter/Space triggers
+    itPlay.addEventListener('keydown',(e)=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); startItBattle(); } });
+    backBtn.addEventListener('keydown',(e)=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); window.location.href='index.html'; } });
+  </script>
+</body>
+</html>

@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Pixel RPS Arena</title>
+  <style>
+    /* --- Basic reset --- */
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html,body { height: 100%; }
+
+    /* --- Pixel / retro look --- */
+    body {
+      font-family: 'Press Start 2P', 'Courier New', Courier, monospace;
+      /* Use supplied photo background with a dark overlay for contrast */
+      background-color: #02060a;
+      background-image: linear-gradient(180deg, rgba(7,17,26,0.65), rgba(2,6,10,0.7)), url('images/pozadina.jpeg');
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+      color: #e6f0ff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    /* Arena card */
+    .stage {
+      position: relative;
+      width: 100%;
+      max-width: 920px;
+      /* Make the stage transparent so background photo shows through */
+      background-color: transparent;
+      border: 2px solid rgba(255,255,255,0.04);
+      padding: 28px;
+      border-radius: 8px;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.45);
+      text-align: center;
+      image-rendering: pixelated;
+      overflow: visible;
+    }
+
+    /* Spotlight, floor stripe and vignette layers */
+    .stage::before {
+      /* overlay disabled to remove dark panel effect */
+      display: none;
+    }
+
+    .stage::after {
+      content: '';
+      position: absolute;
+      left: 0; right: 0; bottom: 0;
+      height: 46%;
+      /* pixel floor pattern: subtle lines to mimic stage flooring */
+      background: linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(0,0,0,0.45) 100%),
+                  repeating-linear-gradient(0deg, rgba(255,255,255,0.02) 0 2px, transparent 2px 12px);
+      transform: skewY(-3deg);
+      pointer-events: none;
+      opacity: 0.95;
+    }
+
+    h1 { font-size: 24px; letter-spacing: 1px; margin-bottom: 14px; }
+
+    .arena {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      padding: 18px;
+    }
+
+    .fighter {
+      flex: 1 1 40%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .fighter .sprite {
+      width: 200px;
+      height: 200px;
+      image-rendering: pixelated;
+      transition: transform 320ms ease;
+      will-change: transform;
+      /* remove decorative shadow/border for main match sprites */
+      box-shadow: none;
+      filter: none;
+      background: transparent;
+    }
+
+    /* Make opponent face left by mirroring image */
+    .fighter.opponent .sprite { transform: scaleX(-1); }
+
+    .label {
+      background: rgba(20,30,40,0.6);
+      padding: 6px 10px;
+      border-radius: 4px;
+      font-size: 18px;
+      min-width: 140px;
+    }
+
+    .choice {
+      margin-top: 6px;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      min-height: 28px;
+    }
+
+    .vs-area {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      width: 180px;
+    }
+
+    .result {
+      font-size: 16px;
+      padding: 8px 12px;
+      border-radius: 6px;
+      background: linear-gradient(180deg,#00000033,#ffffff08);
+      min-width: 140px;
+      transition: transform 300ms ease, opacity 200ms ease;
+    }
+
+    /* Play button */
+    .controls { margin-top: 18px; display:flex; justify-content:center; }
+    button.play {
+      background: linear-gradient(180deg,#ffd966,#ff9f1c);
+      border: 4px solid #2b2b2b;
+      padding: 12px 26px;
+      font-family: inherit;
+      font-size: 14px;
+      cursor: pointer;
+      border-radius: 6px;
+      box-shadow: 0 6px 0 #b36b00;
+      transition: transform 150ms ease;
+      text-transform: uppercase;
+    }
+    button.play:active { transform: translateY(4px); box-shadow: 0 2px 0 #b36b00; }
+
+    /* Shake animation for sprites when playing */
+    @keyframes shake {
+      0% { transform: translateX(0) rotate(0); }
+      20% { transform: translateX(-6px) rotate(-2deg); }
+      40% { transform: translateX(6px) rotate(2deg); }
+      60% { transform: translateX(-4px) rotate(-1deg); }
+      80% { transform: translateX(4px) rotate(1deg); }
+      100% { transform: translateX(0) rotate(0); }
+    }
+
+    .shake { animation: shake 600ms cubic-bezier(.2,.8,.2,1); }
+
+    .bounce {
+      transform-origin: center;
+      animation: bounce 700ms cubic-bezier(.2,.8,.2,1);
+    }
+    @keyframes bounce { 0%{transform:scale(1)}50%{transform:scale(1.12)}100%{transform:scale(1)} }
+
+    /* Responsive */
+    @media (max-width: 720px) {
+      .arena { flex-direction: column; }
+      .vs-area { width:100%; order:3; }
+      .fighter .sprite { width: 160px; height:160px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="stage" role="main">
+    <h1>Ko je u pravu?</h1>
+    <section class="arena" aria-label="Game arena">
+      <article class="fighter player" aria-label="PR">
+        <div class="label">PR</div>
+        <img src="images/maka_attack.png" alt="PR sprite" class="sprite" id="playerSprite">
+        <div class="choice" id="playerChoice"></div>
+      </article>
+
+      <div class="vs-area">
+        <div class="result" id="resultText">Pritisni 'Odluci'</div>
+        <div style="font-size:11px; opacity:0.7"></div>
+      </div>
+
+      <article class="fighter opponent" aria-label="Dizajn">
+        <div class="label">Dizajn</div>
+        <img src="images/STANDING_STAJKOVAC.png" alt="Dizajn sprite" class="sprite" id="opponentSprite">
+        <div class="choice" id="opponentChoice"></div>
+      </article>
+    </section>
+
+    <div class="controls">
+      <button class="play" id="playButton">Odluci!</button>
+      <button class="play" id="itButton" style="margin-left:12px; background: linear-gradient(180deg,#66b2ff,#1c7ed6); box-shadow: 0 6px 0 #0f4a86;">Ko je bolji IT?</button>
+    </div>
+  </main>
+
+  <script>
+    // Pixel RPS Game script
+
+    // DOM references
+    const playButton = document.getElementById('playButton');
+    const playerSprite = document.getElementById('playerSprite');
+    const opponentSprite = document.getElementById('opponentSprite');
+    const playerChoiceEl = document.getElementById('playerChoice');
+    const opponentChoiceEl = document.getElementById('opponentChoice');
+    const resultTextEl = document.getElementById('resultText');
+
+    // Game options and emoji map (for nice retro look)
+    const OPTIONS = ['kamen','papir','makaze'];
+    const EMOJI = { kamen: '🪨', papir: '📄', makaze: '✂️' };
+
+    // Determine winner: returns 'player', 'opponent', or 'draw'
+    function determineWinner(p, o) {
+      if (p === o) return 'draw';
+      if ((p === 'kamen' && o === 'makaze') ||
+          (p === 'papir' && o === 'kamen') ||
+          (p === 'makaze' && o === 'papir')) {
+        return 'player';
+      }
+      return 'opponent';
+    }
+
+    // Format display string for a choice
+    function formatChoice(option) {
+      return `${EMOJI[option] || ''} ${option.toUpperCase()}`;
+    }
+
+    // Play one round: pick random options, animate sprites, show results
+    function playRound() {
+      // Add shake animation to sprites
+      playerSprite.classList.remove('shake');
+      opponentSprite.classList.remove('shake');
+      void playerSprite.offsetWidth; // force reflow to restart animation
+      playerSprite.classList.add('shake');
+      opponentSprite.classList.add('shake');
+
+      // Randomly pick choices
+      const playerPick = OPTIONS[Math.floor(Math.random() * OPTIONS.length)];
+      const opponentPick = OPTIONS[Math.floor(Math.random() * OPTIONS.length)];
+
+      // Small delay to let shake animation play before revealing
+      setTimeout(() => {
+        // Display picks
+        playerChoiceEl.textContent = formatChoice(playerPick);
+        opponentChoiceEl.textContent = formatChoice(opponentPick);
+
+        // Determine winner
+        const winner = determineWinner(playerPick, opponentPick);
+
+        // Display result text and animate
+        if (winner === 'draw') {
+          resultTextEl.textContent = 'Ponovi pokusaj';
+          resultTextEl.style.background = 'linear-gradient(180deg,#444,#222)';
+        } else if (winner === 'player') {
+          resultTextEl.textContent = 'PR je u pravu';
+          resultTextEl.style.background = 'linear-gradient(180deg,#2db84c,#1f6f36)';
+        } else {
+          resultTextEl.textContent = 'Dizajn je u pravu';
+          resultTextEl.style.background = 'linear-gradient(180deg,#e24b4b,#9f2b2b)';
+        }
+
+        // Pop the result and briefly enlarge the winner's sprite
+        resultTextEl.classList.remove('bounce');
+        void resultTextEl.offsetWidth;
+        resultTextEl.classList.add('bounce');
+
+        // Winner highlight: temporarily add inline scale while preserving CSS flip
+        if (winner === 'player') {
+          const base = getComputedStyle(playerSprite).transform;
+          playerSprite.style.transform = (base && base !== 'none' ? base : '') + ' scale(1.04)';
+          setTimeout(() => { playerSprite.style.transform = ''; }, 650);
+        } else if (winner === 'opponent') {
+          const base = getComputedStyle(opponentSprite).transform;
+          opponentSprite.style.transform = (base && base !== 'none' ? base : '') + ' scale(1.04)';
+          setTimeout(() => { opponentSprite.style.transform = ''; }, 650);
+        }
+      }, 420);
+    }
+
+    // Bind play button
+    playButton.addEventListener('click', playRound);
+
+    // Open bonus IT round page when IT button clicked
+    const itButton = document.getElementById('itButton');
+    if (itButton) {
+      itButton.addEventListener('click', () => { window.location.href = 'it.html'; });
+    }
+
+    // Accessibility: allow Enter/Space to trigger button when focused
+    playButton.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        playRound();
+      }
+    });
+
+    // Initial placeholder choices
+    playerChoiceEl.textContent = '';
+    opponentChoiceEl.textContent = '';
+  </script>
+</body>
+</html>
